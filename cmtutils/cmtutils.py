@@ -26,9 +26,7 @@ def display_url(target):
     target = prefix + target
     display(HTML(u'<a href="{t}" target=_blank>{t}</a>'.format(t=target)))
 
-# interface to google docs
-import googoal
-
+from cmtutils import gsheets
 from cmtutils.config import *
 
 conf_short_name = config.get('conference', 'short_name')
@@ -1105,15 +1103,12 @@ class PC_Groupings():
         self.assignment = assignment()
         self.assignment.load_assignment(filename=assignment_file, reviewer_type='metareviewer')
         resource_ids_file = os.path.join(cmt_data_directory, resource_id + '.pickle')
-        self.docs_client = None
-        self.gd_client = None
         #if these groups have been set up already, the pickle file of the spreadsheet keys should exist.
         if os.path.isfile(resource_ids_file):
             self.create_spreadsheet = False
             self.resource_ids = pickle.load(open(resource_ids_file, 'rb'))
 
-        bp = googoal.sheet.Sheet(resource_id=resource_id, worksheet_name=worksheet_name)
-        self.groups = bp.read()
+        self.groups = gsheets.Sheet(resource_id, worksheet=worksheet_name).read()
         with open(os.path.join(cmt_data_directory, conflicts_file)) as fin:
             rows = ( line.strip().split('\t') for line in fin)
             conflicts_groups = { row[0]:row[1:] for row in rows}
@@ -1122,7 +1117,7 @@ class PC_Groupings():
         self.conflicts_dict = {}
         for paper in papers:
             for area_chair in conflicts_groups[paper]:
-                if self.conflicts_by_area_chair.has_key(area_chair):
+                if area_chair in self.conflicts_by_area_chair:
                     self.conflicts_by_area_chair[area_chair].append(paper)
                 else:
                     self.conflicts_by_area_chair[area_chair] = [paper]
@@ -1160,7 +1155,7 @@ class PC_Groupings():
 
         self._papers = {}
         for group in sorted(set(self.groups.index), key=int):
-            group_name = self.groups.loc[group].group[0]
+            group_name = self.groups.loc[[group]].group.iloc[0]
             self._papers[group_name] = []
             group_df = self.groups.loc[group]
             for index, area_chair in group_df.iterrows():
@@ -1193,32 +1188,33 @@ class PC_Groupings():
         Extract the data from one of the group's spreadsheets, return a
         data frame containing the information.
         """
-        ss = googoal.sheet.Sheet(resource=resource(id=self.resource_ids[group]), gd_client=self.gd_client, docs_client=self.docs_client)
-        self.gd_client = ss.gd_client
-        self.docs_client = ss.docs_client
-        return ss.read(header_rows=2)
+        return gsheets.Sheet(self.resource_ids[group], header_row=2).read()
 
     def data_to_spreadsheet(self, group, data_frame, comment=''):
         """Update the spreadsheet with the latest version of the group report."""
-        ss = googoal.sheet.Sheet(resource=self.resource[group], gd_client=self.gd_client, docs_client=self.docs_client,)
-        self.gd_client = ss.gd_client
-        self.docs_client = ss.docs_client
-        ss.write(data_frame, comment=comment, header_rows=2)
+        gsheets.Sheet(self.resource_ids[group], header_row=2).write(data_frame, comment=comment)
 
 
-class Drive_store(googoal.sheet.Sheet, ReadReviewer):
-    def __init__(self, resource, worksheet_name):
-        googoal.sheet.Sheet.__init__(self, resource=resource, worksheet_name=worksheet_name)
+class Drive_store(ReadReviewer):
+    """Read potential reviewers from a Google sheet, for example the responses to a Google Form.
 
-    def read(self, column_fields=None, header_rows=1, index_field='Email'):
+    :param key: the spreadsheet key.
+    :param worksheet_name: the worksheet title (default the first worksheet).
+    """
+    def __init__(self, key, worksheet_name=None):
+        self.key = key
+        self.worksheet_name = worksheet_name
+
+    def read(self, column_fields=None, header_row=1):
         """Read potential reviewer entries from a google doc."""
-        entries = googoal.sheet.Sheet.read(self, column_fields, header_rows)
+        entries = gsheets.Sheet(self.key, worksheet=self.worksheet_name, header_row=header_row).read(column_fields)
+        entries = entries.reset_index()
 
         # do some specific post-processing on columns
         if 'ScholarID' in entries.columns:
-            entries['ScholarID'].apply(lambda value: re.sub('&.*', '', re.sub('.*user=', '', value.strip())) if not pd.isnull(value) else '')
+            entries['ScholarID'] = entries['ScholarID'].apply(lambda value: re.sub('&.*', '', re.sub('.*user=', '', value.strip())) if not pd.isnull(value) else '')
         if 'Email' in entries.columns:
-            entries['Email'].apply(lambda value: value.strip().lower() if not pd.isnull(value) else '')
+            entries['Email'] = entries['Email'].apply(lambda value: value.strip().lower() if not pd.isnull(value) else '')
         if 'Name' in entries.columns:
             entries['FirstName'], entries['MiddleNames'], entries['LastName']  = split_names(entries['Name'])
         self.reviewers=entries

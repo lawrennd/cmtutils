@@ -22,7 +22,8 @@ home = os.getenv('HOME') or os.getenv('USERPROFILE')
 user_file = os.path.join(home,'.cmt_user.cfg')
 
 # Read in the given files.
-config.readfp(open(default_file))
+with open(default_file) as f:
+    config.read_file(f)
 config.read([local_file, user_file])
 if not config:
     raise ValueError("No configuration file found at either " + user_file + " or " + local_file + " or " + default_file + ".")

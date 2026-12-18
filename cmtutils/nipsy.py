@@ -51,7 +51,7 @@ def augment_decisions(decisions):
     """Add some useful column to the decisions data frame."""
     def avg_vals(vals):
         if type(vals) is not str:
-            return np.NaN
+            return np.nan
 
         lvals = vals.split(",")
         return np.mean([float(val) for val in lvals])
@@ -91,7 +91,7 @@ def download_citation_counts(citations_dict = None, semantic_ids = None, timeout
         citations_dict = {}
 
     if semantic_ids is None:
-        semantic_impact = load_semantic_impact()
+        semantic_ids = load_semantic_ids()
         
     paper_semantic = {}
     for index, s2crid in semantic_ids['S2CRID'].items():

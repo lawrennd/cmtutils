@@ -2,14 +2,21 @@
 
 ### 28th October 2014 Neil D. Lawrence
 
-As well as pandas and the standard numpy/scipy stack, the library has the following dependencies: `lxml`, `openpyxl`, `gdata`, `pods`
+Install with
 
 ```
-pip install lxml
-pip install openpyxl
-pip install gdata
-pip install pods
+pip install cmtutils
 ```
+
+This brings in pandas, the numpy/scipy stack, `lxml`, `openpyxl` and `pods`. Reading and writing Google Sheets (used for reviewer suggestions and area chair reports) needs the optional `sheets` extra, which installs [gspread-pandas](https://github.com/aiguofer/gspread-pandas):
+
+```
+pip install 'cmtutils[sheets]'
+```
+
+Google credentials follow the gspread-pandas conventions. By default they are read from `~/.config/gspread_pandas/google_secret.json`; to use another file, set `gspread_pandas_config` in the `[google docs]` section of `~/.cmt_user.cfg`.
+
+Configuration is read from `cmtutils/defaults.cfg` and then `~/.cmt_user.cfg`. The `[review data]` section gives the location of the review history, decisions and citation counts used by `cmtutils.nipsy`.
 
 
 In 2014 [Corinna Cortes](http://research.google.com/pubs/author121.html) and I

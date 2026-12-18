@@ -29,15 +29,16 @@ def evolving_statistic(reviews, column, window=4, ax=None):
 
     df = pd.DataFrame(index=nipsy.review_date_range, columns=[column + ' mean',
                                                         column + ' std',
-                                                        'Number of Reviews'])
+                                                        'Number of Reviews'],
+                      dtype=float)
     for date in nipsy.review_date_range:
         indices = (first_entered.LastUpdated<date+dt.timedelta(window/2.)) & (first_entered.LastUpdated>date-dt.timedelta(window/2.))
-        df['Number of Reviews'][date] = indices.sum()
+        df.loc[date, 'Number of Reviews'] = indices.sum()
         if indices.sum()>2:
-            df[column + ' mean'][date] = first_entered[column][indices].mean()
-            df[column + ' std'][date] = 2*np.sqrt(first_entered[column][indices].var()/indices.sum())
+            df.loc[date, column + ' mean'] = first_entered[column][indices].mean()
+            df.loc[date, column + ' std'] = 2*np.sqrt(first_entered[column][indices].var()/indices.sum())
         else:
-            df[column + ' mean'][date] = np.NaN
+            df.loc[date, column + ' mean'] = np.nan
     df[column + ' mean'].plot(yerr=df[column + ' std'], ax=ax)
     deadlines(ax)
 
