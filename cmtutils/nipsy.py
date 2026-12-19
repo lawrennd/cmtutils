@@ -3,6 +3,8 @@ import datetime as dt
 import pandas as pd
 import numpy as np
 import requests
+import gzip
+import json
 import os
 
 from cmtutils.config import *
@@ -42,10 +44,98 @@ def load_decisions():
     decisions = decisions.loc[decisions.index.dropna()]
     return decisions.set_index(decisions['index'].apply(str))
 
+# Layout of the review store for derived data (CIP-0004). Citation snapshots
+# are one file per date in a subdirectory; the older layout kept pickles
+# alongside everything else, and is still read when no Parquet file exists.
+citations_dir = 'semantic-scholar-cites'
+raw_responses_dir = 'semantic-scholar-raw'
+_legacy_citation_suffix = '-semantic-scholar-cites.pickle'
+
+
+def _read_parquet(path):
+    try:
+        return pd.read_parquet(path)
+    except ImportError as err:
+        raise ImportError(
+            "Reading " + path + " needs pyarrow. Install it with: pip install pyarrow"
+        ) from err
+
+
+def _write_parquet(df, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        df.to_parquet(path)
+    except ImportError as err:
+        raise ImportError(
+            "Writing " + path + " needs pyarrow. Install it with: pip install pyarrow"
+        ) from err
+
+
+def _citation_paths(date):
+    """The Parquet path and the legacy pickle path for a citation snapshot."""
+    return (os.path.join(review_store, citations_dir, date + '.parquet'),
+            os.path.join(review_store, date + _legacy_citation_suffix))
+
+
+def citation_dates():
+    """List the dates of the citation snapshots available in the review store, oldest first."""
+    dates = set()
+    parquet_dir = os.path.join(review_store, citations_dir)
+    if os.path.isdir(parquet_dir):
+        dates.update(f[:-len('.parquet')] for f in os.listdir(parquet_dir)
+                     if f.endswith('.parquet'))
+    if os.path.isdir(review_store):
+        dates.update(f[:-len(_legacy_citation_suffix)] for f in os.listdir(review_store)
+                     if f.endswith(_legacy_citation_suffix))
+    return sorted(dates)
+
+
 def load_citation_counts(date="2021-06-11"):
-    """Load in the semantic scholar citation counts stored in a given date."""
-    return pd.read_pickle(os.path.join(review_store,
-                                       date+'-semantic-scholar-cites.pickle'))
+    """Load in the semantic scholar citation counts stored in a given date.
+
+    Reads ``semantic-scholar-cites/<date>.parquet`` in the review store if it
+    exists, otherwise the older ``<date>-semantic-scholar-cites.pickle``.
+    """
+    parquet_path, pickle_path = _citation_paths(date)
+    if os.path.exists(parquet_path):
+        return _read_parquet(parquet_path)
+    if os.path.exists(pickle_path):
+        return pd.read_pickle(pickle_path)
+    raise FileNotFoundError(
+        "No citation counts for " + date + ". Looked for " + parquet_path
+        + " and " + pickle_path + ". Available dates: "
+        + (", ".join(citation_dates()) or "none") + "."
+    )
+
+
+def save_citation_counts(citations, date):
+    """Save a citation counts data frame for a date, in Parquet, in the review store."""
+    path = _citation_paths(date)[0]
+    _write_parquet(citations, path)
+    return path
+
+
+def _raw_path(date):
+    return os.path.join(review_store, raw_responses_dir, date + '.json.gz')
+
+
+def save_raw_responses(responses, date):
+    """Save the raw Semantic Scholar responses (a dictionary keyed by paper) as gzipped JSON."""
+    path = _raw_path(date)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with gzip.open(path, 'wt', encoding='utf-8') as f:
+        json.dump(responses, f)
+    return path
+
+
+def load_raw_responses(date):
+    """Load the raw Semantic Scholar responses saved for a date."""
+    path = _raw_path(date)
+    if not os.path.exists(path):
+        raise FileNotFoundError("No raw Semantic Scholar responses for " + date
+                                + ". Looked for " + path + ".")
+    with gzip.open(path, 'rt', encoding='utf-8') as f:
+        return json.load(f)
 
 def augment_decisions(decisions):
     """Add some useful column to the decisions data frame."""
@@ -120,10 +210,22 @@ def download_citation_counts(citations_dict = None, semantic_ids = None, timeout
 
         
 def load_review_history():
-    """Load in the history of the NIPS reviews."""
+    """Load in the history of the NIPS reviews.
 
-    # return load of pickled reviews.
-    return pd.io.pickle.read_pickle(os.path.join(review_store, review_file))
+    Reads the Parquet version of ``review_file`` (the same name with a
+    ``.parquet`` extension) if it exists, otherwise the pickle named in the
+    configuration.
+    """
+    pickle_path = os.path.join(review_store, review_file)
+    parquet_path = os.path.splitext(pickle_path)[0] + '.parquet'
+    if os.path.exists(parquet_path):
+        return _read_parquet(parquet_path)
+    if os.path.exists(pickle_path):
+        return pd.read_pickle(pickle_path)
+    raise FileNotFoundError(
+        "No review history. Looked for " + parquet_path + " and " + pickle_path
+        + ". The file name comes from 'file' in the [review data] section of ~/.cmt_user.cfg."
+    )
 
 def reviews_before(reviews, date):
     "Give a review snapshot of reviews before a certain date."
