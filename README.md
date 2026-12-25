@@ -8,7 +8,7 @@ Install with
 pip install cmtutils
 ```
 
-This brings in pandas, the numpy/scipy stack, `lxml`, `openpyxl` and `pods`. Reading and writing Google Sheets (used for reviewer suggestions and area chair reports) needs the optional `sheets` extra, which installs [gspread-pandas](https://github.com/aiguofer/gspread-pandas):
+This brings in pandas, the numpy/scipy stack, `lxml`, `openpyxl`, `pyarrow` and `pods`. Reading and writing Google Sheets (used for reviewer suggestions and area chair reports) needs the optional `sheets` extra, which installs [gspread-pandas](https://github.com/aiguofer/gspread-pandas):
 
 ```
 pip install 'cmtutils[sheets]'
@@ -17,6 +17,27 @@ pip install 'cmtutils[sheets]'
 Google credentials follow the gspread-pandas conventions. By default they are read from `~/.config/gspread_pandas/google_secret.json`; to use another file, set `gspread_pandas_config` in the `[google docs]` section of `~/.cmt_user.cfg`.
 
 Configuration is read from `cmtutils/defaults.cfg` and then `~/.cmt_user.cfg`. The `[review data]` section gives the location of the review history, decisions and citation counts used by `cmtutils.nipsy`.
+
+Contributors install with [uv](https://docs.astral.sh/uv/):
+
+```
+uv sync
+uv run pytest
+uv run python -c "import cmtutils, cmtutils.nipsy, cmtutils.plot"
+```
+
+`uv sync` creates `.venv` from the committed `uv.lock`. A local editable install also works: `pip install -e .`.
+
+To build a release:
+
+```
+uv build
+uvx twine check dist/*
+uv publish
+git tag v<version>
+```
+
+`uv publish` needs `UV_PUBLISH_TOKEN`. Do not use `python setup.py upload`; `setup.py` is gone.
 
 
 In 2014 [Corinna Cortes](http://research.google.com/pubs/author121.html) and I
